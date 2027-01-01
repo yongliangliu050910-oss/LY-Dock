@@ -136,6 +136,13 @@ class TestLYDockV11QA(unittest.TestCase):
         edge_c = q_dark.pixelColor(128, 234)
         self.assertLess(edge_c.red(), 90)  # Pure dark slate body color, no white border stroke!
 
+        # 5. Verify R1 4-color crystal Windows Start icon renders crisp quadrant colors on porcelain white
+        q_win = render_macos_system_icon("win")
+        self.assertGreater(q_win.pixelColor(92, 92).red(), 210)     # Coral-Red TL
+        self.assertGreater(q_win.pixelColor(164, 92).green(), 165)  # Emerald-Green TR
+        self.assertGreater(q_win.pixelColor(92, 164).blue(), 190)   # Sky-Blue BL
+        self.assertGreater(q_win.pixelColor(164, 164).red(), 220)   # Amber-Gold BR
+
     def test_03_slit_free_hover_mask_and_dual_monitor_clamping(self) -> None:
         cm = ConfigManager(self.cfg_path)
         dock = DockWindow(cm, IconCacheService())

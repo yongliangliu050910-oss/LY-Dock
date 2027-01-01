@@ -2,8 +2,8 @@
 
 APP_NAME = "LY-Dock"
 APP_DISPLAY_NAME = "LY-Dock 液态玻璃程序坞"
-APP_VERSION = "1.1.0"
-APP_BUILD_DATE = "2026-12-29"
+APP_VERSION = "1.1.1"
+APP_BUILD_DATE = "2027-01-01"
 CONFIG_SCHEMA_VERSION = 2
 
 # Kernel mutex & IPC endpoint identifiers

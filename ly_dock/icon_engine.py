@@ -329,6 +329,35 @@ def _draw_clipped_inner_sheen(p: QPainter, sq_path: QPainterPath, P: float, B: f
     p.restore()
 
 
+def _make_asymmetric_round_rect(
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    r_tl: float,
+    r_tr: float,
+    r_br: float,
+    r_bl: float,
+) -> QPainterPath:
+    """Build a crisp asymmetric rounded rectangle (outer-curved / inner-taut Win11 pane)."""
+    path = QPainterPath()
+    path.moveTo(x + r_tl, y)
+    path.lineTo(x + w - r_tr, y)
+    if r_tr > 0:
+        path.quadTo(x + w, y, x + w, y + r_tr)
+    path.lineTo(x + w, y + h - r_br)
+    if r_br > 0:
+        path.quadTo(x + w, y + h, x + w - r_br, y + h)
+    path.lineTo(x + r_bl, y + h)
+    if r_bl > 0:
+        path.quadTo(x, y + h, x, y + h - r_bl)
+    path.lineTo(x, y + r_tl)
+    if r_tl > 0:
+        path.quadTo(x, y, x + r_tl, y)
+    path.closeSubpath()
+    return path
+
+
 def render_macos_system_icon(sys_id: str, trash_full: bool = False) -> QImage:
     """Render 512x512 -> 256x256 supersampled premultiplied macOS system icon with zero white halo."""
     # 2x supersampled coordinate space (512x512, scaled by 2.0 from 256 grid)
@@ -352,36 +381,48 @@ def render_macos_system_icon(sys_id: str, trash_full: bool = False) -> QImage:
             p.fillPath(sh_sq, QColor(6, 10, 18, al_s))
 
     if sys_id == "win":
-        # Pearl-Crystal Squircle Base + 3D Aqua Glossy 4-Pane Windows Emblem
+        # Porcelain-White Squircle Base + Crisp 4-Color Crystal Windows Emblem (R1 taut outer shoulders)
         sq = make_qt_squircle_path(P, P, B)
         bg = QLinearGradient(0, P, 0, P + B)
-        bg.setColorAt(0.0, QColor(248, 252, 255))
-        bg.setColorAt(0.55, QColor(225, 241, 254))
-        bg.setColorAt(1.0, QColor(192, 224, 248))
+        bg.setColorAt(0.0, QColor(255, 255, 255))
+        bg.setColorAt(0.65, QColor(249, 250, 252))
+        bg.setColorAt(1.0, QColor(237, 241, 247))
         p.fillPath(sq, bg)
-        _draw_clipped_inner_sheen(p, sq, P, B, top_alpha=180)
+        _draw_clipped_inner_sheen(p, sq, P, B, top_alpha=195)
 
-        pane_size = 57.0
-        gap = 11.0
-        start_x = (S - (pane_size * 2 + gap)) / 2.0
-        start_y = (S - (pane_size * 2 + gap)) / 2.0
+        pane_size = 63.5
+        gap = 7.2
+        outer_r = 10.5
+        inner_r = 2.2
+        tot = pane_size * 2.0 + gap
+        sx = (S - tot) / 2.0
+        sy = 127.4 - tot / 2.0  # Subtle -0.6px optical lift for proud upright posture
+
         pane_specs = [
-            (start_x, start_y, QColor(56, 189, 248), QColor(2, 132, 199)),
-            (start_x + pane_size + gap, start_y, QColor(14, 165, 233), QColor(37, 99, 235)),
-            (start_x, start_y + pane_size + gap, QColor(2, 132, 199), QColor(29, 78, 216)),
-            (start_x + pane_size + gap, start_y + pane_size + gap, QColor(37, 99, 235), QColor(30, 64, 175)),
+            (sx, sy, outer_r, inner_r, inner_r, inner_r, QColor(255, 110, 78), QColor(234, 56, 56)),
+            (sx + pane_size + gap, sy, inner_r, outer_r, inner_r, inner_r, QColor(58, 218, 118), QColor(14, 176, 116)),
+            (sx, sy + pane_size + gap, inner_r, inner_r, inner_r, outer_r, QColor(62, 198, 250), QColor(10, 152, 232)),
+            (sx + pane_size + gap, sy + pane_size + gap, inner_r, inner_r, outer_r, inner_r, QColor(255, 210, 54), QColor(242, 152, 8)),
         ]
-        for px, py, c_top, c_bot in pane_specs:
-            p.setPen(Qt.NoPen)
-            p.setBrush(QColor(3, 105, 161, 52))
-            p.drawRoundedRect(QRectF(px, py + 3.8, pane_size, pane_size), 13.5, 13.5)
+        p.setPen(Qt.NoPen)
+        for px, py, rtl, rtr, rbr, rbl, _, _ in pane_specs:
+            sh_path = _make_asymmetric_round_rect(px, py + 3.0, pane_size, pane_size, rtl, rtr, rbr, rbl)
+            p.fillPath(sh_path, QColor(15, 23, 42, 28))
+
+        for idx, (px, py, rtl, rtr, rbr, rbl, c_top, c_bot) in enumerate(pane_specs):
+            pane_path = _make_asymmetric_round_rect(px, py, pane_size, pane_size, rtl, rtr, rbr, rbl)
             pg = QLinearGradient(px, py, px + pane_size, py + pane_size)
             pg.setColorAt(0.0, c_top)
             pg.setColorAt(1.0, c_bot)
-            p.setBrush(pg)
-            p.drawRoundedRect(QRectF(px, py, pane_size, pane_size), 13.5, 13.5)
-            p.setPen(QPen(QColor(255, 255, 255, 155), 1.8, Qt.SolidLine, Qt.RoundCap))
-            p.drawLine(QPointF(px + 10, py + 3.2), QPointF(px + pane_size - 10, py + 3.2))
+            p.fillPath(pane_path, pg)
+
+            p.save()
+            p.setClipPath(pane_path)
+            sg = QLinearGradient(0, py, 0, py + pane_size * 0.36)
+            sg.setColorAt(0.0, QColor(255, 255, 255, 76 if idx < 2 else 48))
+            sg.setColorAt(1.0, QColor(255, 255, 255, 0))
+            p.fillRect(QRectF(px, py, pane_size, pane_size * 0.36), sg)
+            p.restore()
 
     elif sys_id == "folder":
         # Golden-Yellow macOS 3D Rounded Folder (zero white outer border!)
