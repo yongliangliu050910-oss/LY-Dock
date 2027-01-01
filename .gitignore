@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# PyInstaller build outputs & generated spec
+build/
+dist/
+*.spec
+*.zip
+
+# Local user runtime data & caches
+user_data/
+*.log
+
+# Local backups & large media (>100MB)
+backups/
+promo_video/*.mp4
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
