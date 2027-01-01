@@ -6,7 +6,7 @@
 
 | 文件名 | 规格说明 | 用途 |
 | :--- | :--- | :--- |
-| `LY-Dock_LiquidGlass_Promo_4K60.mp4` | `3840×2160` 原生 4K · `60 fps` · `20.0s` · H.264 High Level 5.2 (`bt709`, `yuv420p`, `faststart`) · `48 kHz` 立体声 `AAC 320 kbps` | 4K 宣传片主成品（支持 B 站 4K / YouTube 4K / 抖音 / 本地 4K 播放） |
+| `LY-Dock_LiquidGlass_Promo_4K60.mp4` | `3840×2160` 原生 4K · `60 fps` · `20.0s` · H.264 High Level 5.2 (`bt709`, `yuv420p`, `faststart`) · `48 kHz` 立体声 `AAC 320 kbps` | 4K 宣传片主成品（因体积 >100MB 未纳入 Git 源码树，已托管于 [GitHub Releases](https://github.com/yongliangliu050910-oss/LY-Dock/releases/tag/v1.1.0)） |
 | `LY-Dock_Promo_Poster_4K.png` | `3840×2160` 原生 4K 无损 PNG | 4K 视频封面 / 宣传海报（含新版 LY-Dock 徽标与 `ONLY WIN 10 / 11` 标识） |
 
 ## 镜头结构（沉稳苹果滑轨运镜，零晃动）

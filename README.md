@@ -15,6 +15,8 @@
 
 ![LY-Dock Promo Poster](promo_video/LY-Dock_Promo_Poster_4K.png)
 
+🎬 [**点击观看 / 下载原生 4K60 液态玻璃实机宣传短片 (MP4)**](https://github.com/yongliangliu050910-oss/LY-Dock/releases/download/v1.1.0/LY-Dock_LiquidGlass_Promo_4K60.mp4)
+
 </div>
 
 ---
@@ -32,7 +34,8 @@
 1. **Liquid Glass 液态光学折射玻璃**
    - 1:1 移植 `roundedRectSDF` 圆角距离场边缘水滴凸透镜折射、RGB 三通道棱镜微色散与鼠标动态 `135°` 双层镜面高光边框。
    - 基于 Win10 2004+ `WDA_EXCLUDEFROMCAPTURE` 穿透采样，**实时折射正在流动的 Wallpaper Engine 动态壁纸**，不干扰壁纸层；静态壁纸自动帧差休眠（极低 CPU 占用）。
-2. **直觉级 macOS 手感（单击即触发 + 拖拽自动挤开动画 + 抛物线果冻弹跳）**
+2. **macOS 经典神灯（Genie Effect）最小化 & 直觉级物理手感**
+   - **零 DLL 注入 OpenGL 神灯最小化**：64×64 曲面网格硬件加速渲染经典 macOS S 型神灯吸入/弹出与缩放最小化动画，零延迟、不注入任何第三方进程，安全稳定；
    - **单击即启动/唤出**：点一下图标立刻响应，若软件已在后台运行可优先将其窗口唤回前台；
    - **拖拽排序丝滑挤开让位**：在右侧图标上按住左键左右拖动时，图标微微浮起跟手，旁边相邻图标自动以 60fps 弹簧曲线丝滑让开空位，松手平滑落座；
    - **高滞空感抛物线果冻弹跳**：默认 `560ms` 时长、`82%` 跳跃高度（可在设置中自由微调高度与速度并一键实测）。
