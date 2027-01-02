@@ -791,6 +791,83 @@ class TestLYDockV11QA(unittest.TestCase):
             dock.shutdown()
             dock.close()
 
+    def test_14_multi_fullscreen_minimize_suppresses_dock_and_genie(self) -> None:
+        from unittest.mock import patch
+        from ly_dock.genie_effect import EVENT_SYSTEM_MINIMIZESTART, OBJID_WINDOW
+        from ly_dock.win32_native import _classify_primary_coverage_hwnd
+
+        cm = ConfigManager(self.cfg_path)
+        cm.config.fullscreen_autohide = True
+        cm.config.hide_on_maximized = True
+        cm.config.minimize_anim_mode = "genie"
+        dock = DockWindow(cm, IconCacheService())
+        dock.show()
+        dock.add_web_shortcut("ChatGPT", "https://chatgpt.com")
+        gpt_key = f"app:{cm.config.right_items[0].id}"
+        for _ in range(5):
+            QApplication.processEvents()
+
+        try:
+            hwnd_top = 0xF0A101
+            hwnd_under = 0xF0A202
+            active_fs = {hwnd_top, hwnd_under}
+
+            def _stacked_cov(own_hwnds, hide_on_maximized=True):
+                still_covered = any(h not in own_hwnds for h in active_fs)
+                return (still_covered, False)
+
+            test_tex = bytes([80, 140, 220, 255]) * (64 * 40)
+            dock.genie_hook._cache[hwnd_top] = (test_tex, 64, 40, (0, 0, 1920, 1080), time.perf_counter())
+            dock.genie_hook._cache[hwnd_under] = (test_tex, 64, 40, (0, 0, 1920, 1080), time.perf_counter())
+
+            with patch("ly_dock.dock_window.check_primary_screen_coverage", side_effect=_stacked_cov), \
+                 patch.object(dock.genie_hook, "_is_primary_monitor_hwnd", return_value=True), \
+                 patch.object(dock, "find_matching_slot_for_hwnd", side_effect=lambda h: (gpt_key if h == hwnd_top else "sys:folder", (600, 1000, 50, 50))), \
+                 patch.object(dock.genie_hook._overlay, "play_minimize") as mock_play:
+                dock._on_watchdog_tick()
+                self.assertEqual(dock._target_visibility_t, 0.0)
+                dock._visibility_t = 0.0
+
+                # 1. Minimize top fullscreen window while `hwnd_under` still covers primary screen:
+                #    MUST NOT play Genie animation and MUST NOT reveal Dock!
+                dock.genie_hook._on_win_event(0, EVENT_SYSTEM_MINIMIZESTART, hwnd_top, OBJID_WINDOW, 0, 0, 0)
+                mock_play.assert_not_called()
+                self.assertEqual(dock._target_visibility_t, 0.0)
+                self.assertEqual(dock._genie_in_flight_until, 0.0)
+                self.assertNotIn(hwnd_top, dock.genie_hook._cache)
+                # Web-shortcut restore HWND must still be preserved for later Dock restore!
+                self.assertEqual(dock._minimized_web_hwnds.get(gpt_key), hwnd_top)
+
+                # 2. Now minimize the LAST remaining fullscreen window (`hwnd_under`):
+                #    Both `hwnd_top` (still in `_minimizing_hwnd_ignores`) and `hwnd_under` are excluded -> reveals Desktop!
+                dock.genie_hook._on_win_event(0, EVENT_SYSTEM_MINIMIZESTART, hwnd_under, OBJID_WINDOW, 0, 0, 0)
+                mock_play.assert_called_once()
+                self.assertEqual(dock._target_visibility_t, 1.0)
+                self.assertGreater(dock._genie_in_flight_until, 0.0)
+
+            # 3. High-DPI (200% scale, 96px taskbar) frameless custom-maximized window filling `rcWork` (IsZoomed=False)
+            with patch("win32gui.IsWindowVisible", return_value=True), \
+                 patch("ly_dock.win32_native._user32.IsIconic", return_value=0), \
+                 patch("win32gui.GetClassName", return_value="CustomFramelessApp"), \
+                 patch("ly_dock.win32_native._GetWindowLongPtrW", return_value=0x10000000), \
+                 patch("ly_dock.win32_native.is_passive_overlay_exstyle", return_value=False), \
+                 patch("ly_dock.win32_native.is_window_cloaked", return_value=False), \
+                 patch("ly_dock.win32_native._user32.MonitorFromWindow", return_value=0x99), \
+                 patch("win32gui.GetWindowRect", return_value=(0, 0, 3840, 2064)), \
+                 patch("ly_dock.win32_native._user32.IsZoomed", return_value=0), \
+                 patch("ly_dock.win32_native.win32process_get_pid", return_value=(1, 0)):
+                act_max, is_fs_max = _classify_primary_coverage_hwnd(
+                    0x777, set(), True, 0x99, 0, 0, 3840, 2160, work_rect=(0, 0, 3840, 2064)
+                )
+                self.assertEqual((act_max, is_fs_max), ("cover", False))
+                act_fs_only, _ = _classify_primary_coverage_hwnd(
+                    0x777, set(), False, 0x99, 0, 0, 3840, 2160, work_rect=(0, 0, 3840, 2064)
+                )
+                self.assertEqual(act_fs_only, "skip")
+        finally:
+            dock.shutdown()
+            dock.close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

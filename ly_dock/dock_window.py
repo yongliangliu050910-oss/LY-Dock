@@ -215,7 +215,7 @@ class DockWindow(QOpenGLWidget):
         self._preview_visible_until: float = 0.0
         self._genie_in_flight_until: float = 0.0
         self._genie_flight_seq: int = 0
-        self._minimizing_hwnd_ignore: Tuple[int, float] = (0, 0.0)
+        self._minimizing_hwnd_ignores: Dict[int, float] = {}
         self._initial_show_checked: bool = False
         self._post_show_scheduled: bool = False
         self._post_show_completed: bool = False
@@ -999,10 +999,7 @@ class DockWindow(QOpenGLWidget):
         if (not snap_immediate) and self.cfg.fullscreen_autohide and (not self._peeking_over_maximized):
             now = time.perf_counter()
             if now >= self._preview_visible_until and now >= self._genie_in_flight_until:
-                own = {int(self.winId())} | self._extra_own_hwnds
-                ign_hwnd, ign_until = self._minimizing_hwnd_ignore
-                if ign_hwnd and now < ign_until:
-                    own = own | {ign_hwnd}
+                own = self._active_own_and_minimizing_hwnds(now)
                 if is_foreground_window_covering_primary(own, hide_on_maximized=self.cfg.hide_on_maximized):
                     # Avoid polluting desktop glass texture with an incoming maximized/fullscreen app before watchdog hides Dock.
                     QTimer.singleShot(0, self._on_watchdog_tick)
@@ -1187,12 +1184,20 @@ class DockWindow(QOpenGLWidget):
         self._vis_anim_last_ts = time.perf_counter()
         self._ensure_anim_running()
 
+    def _active_own_and_minimizing_hwnds(self, now: Optional[float] = None, extra_hwnd: int = 0) -> Set[int]:
+        ts = now if now is not None else time.perf_counter()
+        if self._minimizing_hwnd_ignores:
+            expired = [h for h, until in self._minimizing_hwnd_ignores.items() if ts >= until]
+            for h in expired:
+                self._minimizing_hwnd_ignores.pop(h, None)
+        own = {int(self.winId())} | self._extra_own_hwnds | set(self._minimizing_hwnd_ignores.keys())
+        if extra_hwnd:
+            own.add(int(extra_hwnd))
+        return own
+
     def _on_watchdog_tick(self) -> None:
         now = time.perf_counter()
-        own = {int(self.winId())} | self._extra_own_hwnds
-        ign_hwnd, ign_until = self._minimizing_hwnd_ignore
-        if ign_hwnd and now < ign_until:
-            own = own | {ign_hwnd}
+        own = self._active_own_and_minimizing_hwnds(now)
 
         covered, is_true_fs = False, False
         if self.cfg.fullscreen_autohide:
@@ -1700,11 +1705,37 @@ class DockWindow(QOpenGLWidget):
 
         return None
 
+    def _record_minimized_web_slot(self, slot_key: str, minimizing_hwnd: int) -> None:
+        if minimizing_hwnd and slot_key:
+            for sl in self._slots[self._left_count :]:
+                if sl.key == slot_key and sl.app_item is not None and sl.app_item.item_type == "web":
+                    self._minimized_web_hwnds[slot_key] = int(minimizing_hwnd)
+                    break
+
+    def should_suppress_minimize_effect(self, minimizing_hwnd: int, slot_key: str = "") -> bool:
+        """Return True when another fullscreen/maximized window still covers primary screen after `minimizing_hwnd` minimizes."""
+        now = time.perf_counter()
+        if minimizing_hwnd:
+            self._minimizing_hwnd_ignores[int(minimizing_hwnd)] = now + 0.65
+            self._record_minimized_web_slot(slot_key, minimizing_hwnd)
+
+        if not self.cfg.fullscreen_autohide or now < self._preview_visible_until:
+            return False
+
+        own = self._active_own_and_minimizing_hwnds(now, extra_hwnd=minimizing_hwnd)
+        covered, _ = check_primary_screen_coverage(own, hide_on_maximized=self.cfg.hide_on_maximized)
+        if not covered:
+            return False
+
+        if self._target_visibility_t > 0.5 and now >= self._genie_in_flight_until:
+            self._on_watchdog_tick()
+        return True
+
     def on_non_dock_window_minimizing(self, minimizing_hwnd: int) -> None:
         """Immediate notification when an unpinned maximized window minimizes so Dock reveals without 160ms poll lag."""
         now = time.perf_counter()
         if minimizing_hwnd:
-            self._minimizing_hwnd_ignore = (int(minimizing_hwnd), now + 0.50)
+            self._minimizing_hwnd_ignores[int(minimizing_hwnd)] = now + 0.50
         if self._target_visibility_t < 0.5:
             QTimer.singleShot(12, self._on_watchdog_tick)
 
@@ -1713,19 +1744,19 @@ class DockWindow(QOpenGLWidget):
         slot_key: str,
         duration_sec: float = GENIE_DURATION_SEC,
         minimizing_hwnd: int = 0,
+        _already_checked_coverage: bool = False,
     ) -> None:
         """Briskly pop Dock up at 0ms with zero GDI contention during Genie/Scale flight!"""
+        if (not _already_checked_coverage) and self.should_suppress_minimize_effect(minimizing_hwnd, slot_key=slot_key):
+            return
+
         now = time.perf_counter()
         self._genie_flight_seq += 1
         flight_seq = self._genie_flight_seq
 
         if minimizing_hwnd:
-            self._minimizing_hwnd_ignore = (int(minimizing_hwnd), now + 0.65)
-            if slot_key:
-                for sl in self._slots[self._left_count :]:
-                    if sl.key == slot_key and sl.app_item is not None and sl.app_item.item_type == "web":
-                        self._minimized_web_hwnds[slot_key] = int(minimizing_hwnd)
-                        break
+            self._minimizing_hwnd_ignores[int(minimizing_hwnd)] = now + 0.65
+            self._record_minimized_web_slot(slot_key, minimizing_hwnd)
 
         self._genie_in_flight_until = max(self._genie_in_flight_until, now + duration_sec + 0.04)
         self._capture_timer.stop()
@@ -1785,9 +1816,7 @@ class DockWindow(QOpenGLWidget):
             except Exception:
                 pass
         if self.cfg.fullscreen_autohide and (not self._peeking_over_maximized):
-            own = {int(self.winId())} | self._extra_own_hwnds
-            if minimizing_hwnd:
-                own = own | {minimizing_hwnd}
+            own = self._active_own_and_minimizing_hwnds(extra_hwnd=minimizing_hwnd)
             covered, _ = check_primary_screen_coverage(own, hide_on_maximized=self.cfg.hide_on_maximized)
             if covered:
                 return

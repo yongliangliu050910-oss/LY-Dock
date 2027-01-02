@@ -627,6 +627,7 @@ def _classify_primary_coverage_hwnd(
     mt: int,
     mr: int,
     mb: int,
+    work_rect: Optional[Tuple[int, int, int, int]] = None,
 ) -> Tuple[str, bool]:
     """Inspect a single top-level window for primary-monitor coverage.
 
@@ -669,7 +670,13 @@ def _classify_primary_coverage_hwnd(
     inter_w = min(wr, mr) - max(wl, ml)
     inter_h = min(wb, mb) - max(wt, mt)
     is_zoomed = bool(_user32.IsZoomed(wintypes.HWND(hwnd)))
-    covers_monitor = (inter_w >= mon_w - 4) and (inter_h >= mon_h - 52)
+    covers_work = False
+    if work_rect is not None:
+        wk_l, wk_t, wk_r, wk_b = work_rect
+        wk_w = max(1, wk_r - wk_l)
+        wk_h = max(1, wk_b - wk_t)
+        covers_work = (min(wr, wk_r) - max(wl, wk_l) >= wk_w - 4) and (min(wb, wk_b) - max(wt, wk_t) >= wk_h - 4)
+    covers_monitor = ((inter_w >= mon_w - 4) and (inter_h >= mon_h - 52)) or covers_work
 
     if not (is_zoomed or covers_monitor):
         return "skip", False
@@ -715,8 +722,9 @@ def is_foreground_window_covering_primary(
         if not _user32.GetMonitorInfoW(hmon_primary, byref(mi)):
             return False
         ml, mt, mr, mb = mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right, mi.rcMonitor.bottom
+        wk_rect = (mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom)
         action, _ = _classify_primary_coverage_hwnd(
-            fg, own_hwnds, hide_on_maximized, hmon_primary, ml, mt, mr, mb
+            fg, own_hwnds, hide_on_maximized, hmon_primary, ml, mt, mr, mb, work_rect=wk_rect
         )
         return action == "cover"
     except Exception:
@@ -747,6 +755,7 @@ def check_primary_screen_coverage(
             return False, False
 
         ml, mt, mr, mb = mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right, mi.rcMonitor.bottom
+        wk_rect = (mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom)
 
         state = {"hide": False, "true_fs": False, "stop": False}
 
@@ -754,7 +763,7 @@ def check_primary_screen_coverage(
             if state["stop"]:
                 return False
             action, is_fs = _classify_primary_coverage_hwnd(
-                hwnd, own_hwnds, hide_on_maximized, hmon_primary, ml, mt, mr, mb
+                hwnd, own_hwnds, hide_on_maximized, hmon_primary, ml, mt, mr, mb, work_rect=wk_rect
             )
             if action == "stop_desktop":
                 state["stop"] = True

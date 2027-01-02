@@ -657,6 +657,9 @@ class MacOSGenieHook:
                 self.dock.on_non_dock_window_minimizing(hwnd_int)
                 return
             slot_key, dst_phys_rect = match
+            if self.dock.should_suppress_minimize_effect(hwnd_int, slot_key=slot_key):
+                self._cache.pop(hwnd_int, None)
+                return
 
             cached = self._cache.pop(hwnd_int, None)
             if cached is not None:
@@ -673,7 +676,12 @@ class MacOSGenieHook:
             dur = SCALE_DURATION_SEC if cur_mode == "scale" else GENIE_DURATION_SEC
             if self._overlay is not None:
                 self._overlay.play_minimize(raw_bgra, tw, th, src_phys_rect, dst_phys_rect, mode=cur_mode)
-            self.dock.on_genie_minimize_started(slot_key, duration_sec=dur, minimizing_hwnd=hwnd_int)
+            self.dock.on_genie_minimize_started(
+                slot_key,
+                duration_sec=dur,
+                minimizing_hwnd=hwnd_int,
+                _already_checked_coverage=True,
+            )
 
     def sync_screen_geometry(self) -> None:
         if self._overlay is not None:
